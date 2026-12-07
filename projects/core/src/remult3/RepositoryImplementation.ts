@@ -1790,7 +1790,7 @@ abstract class rowHelperBase<T> {
   }
   errors?: { [key: string]: string | undefined }
   protected __assertValidity() {
-    if (!this.hasErrors()) throw this.buildErrorInfoObject()
+    if (this.hasErrors()) throw this.buildErrorInfoObject()
   }
   buildErrorInfoObject() {
     let error: ErrorInfo = {
@@ -1850,7 +1850,7 @@ abstract class rowHelperBase<T> {
   }
   hasErrors(): boolean {
     this._subscribers?.reportObserved()
-    return !!!this.error && this.errors == undefined
+    return !!this.error || this.errors != undefined
   }
   copyDataToObject(isNew: boolean = false) {
     let d: any = {}
@@ -1891,8 +1891,7 @@ abstract class rowHelperBase<T> {
     if (classValidatorValidate)
       await classValidatorValidate(this.instance, this)
     await this.__performColumnAndEntityValidations()
-    let r = this.hasErrors()
-    if (!this.hasErrors()) return this.buildErrorInfoObject()
+    if (this.hasErrors()) return this.buildErrorInfoObject()
     else return undefined
   }
   async __validateEntity() {
