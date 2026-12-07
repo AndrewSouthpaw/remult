@@ -1748,9 +1748,11 @@ abstract class rowHelperBase<T> {
           any
         >
         refImpl._subscribers = new SubscribableImp()
-        if ((ei && this.remult) || getRelationFieldInfo(col)) {
+        const rel = getRelationFieldInfo(col)
+        if ((ei && this.remult) || (rel && rel.type !== 'toMany')) {
         } else {
           let val = this.instance[col.key as keyof T]
+          const own = Object.getOwnPropertyDescriptor(this.instance, col.key)
 
           Object.defineProperty(this.instance, col.key, {
             get: () => {
@@ -1759,11 +1761,19 @@ abstract class rowHelperBase<T> {
               return val
             },
             set: (value) => {
+              if (Object.is(val, value)) return
+              if (
+                (safeSubscribers.hasSubscribers ||
+                  refImpl._subscribers!.hasSubscribers) &&
+                isSameValueObject(col, val, value)
+              )
+                return
               val = value
               safeSubscribers.reportChanged()
               refImpl._subscribers!.reportChanged()
             },
-            enumerable: true,
+            // A to-many that wasn't included has no own property and stays out of Object.keys.
+            enumerable: own ? own.enumerable : !rel,
           })
         }
       }
@@ -2784,6 +2794,17 @@ export const LabelTransformer: {
   (remultStatic.labelTransformer = tempLabelTransformer)
 const batchRefChanges = (changes: () => void) =>
   Remult.batchRefChanges ? Remult.batchRefChanges(changes) : changes()
+
+// An equal value object such as a Date notifies no subscriber and keeps the old instance.
+// Equal means the same JSON, as valueChanged() compares, so callers check for a subscriber first.
+const isSameValueObject = (col: FieldMetadata, a: unknown, b: unknown) =>
+  !getRelationFieldInfo(col) &&
+  typeof a === 'object' &&
+  a !== null &&
+  typeof b === 'object' &&
+  b !== null &&
+  JSON.stringify(col.valueConverter.toJson(a)) ===
+    JSON.stringify(col.valueConverter.toJson(b))
 
 export function buildLabel(
   label: string | ((remult: Remult) => string) | undefined,
