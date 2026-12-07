@@ -1698,9 +1698,13 @@ type LoadedTarget<target, options> = Loaded<
   NestedInclude<options>
 >
 
+/** What a typed include returns for a to-many. It is open, so an app can add members and set `Remult.loadedToMany` to build them. */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface ToMany<entityType> extends Array<entityType> {}
+
 type LoadedRelation<value, include> =
   NonNullable<value> extends (infer target)[]
-    ? LoadedTarget<target, include>[]
+    ? ToMany<LoadedTarget<target, include>>
     : null extends value
       ? LoadedTarget<NonNullable<value>, include> | null
       : LoadedTarget<NonNullable<value>, include>

@@ -1124,7 +1124,10 @@ export class RepositoryImplementation<entityType>
                   findOptions,
                 )
                 .then((result) => {
-                  if (rel!.type === 'toMany') row[colKey] = result as any
+                  if (rel!.type === 'toMany')
+                    row[colKey] = (
+                      Remult.loadedToMany ? Remult.loadedToMany(result) : result
+                    ) as any
                   else if (result.length == 0)
                     setMissingRelationToNull(row, colKey)
                   else row[colKey] = result[0]
@@ -1303,6 +1306,12 @@ export class RepositoryImplementation<entityType>
       } else {
         if (json[colKey] !== undefined) {
           result[colKey] = col.valueConverter.fromJson(json[col.key])
+          if (
+            Remult.loadedToMany &&
+            Array.isArray(result[colKey]) &&
+            getRelationFieldInfo(col)?.type === 'toMany'
+          )
+            result[colKey] = Remult.loadedToMany(result[colKey] as any) as any
         }
       }
     }
@@ -2558,9 +2567,12 @@ export class FieldRefImplementation<entityType, valueType>
     let rel = getRelationFieldInfo(this.metadata)
     if (rel && this.helper) {
       if (rel.type === 'toMany') {
-        return (this.container[this.metadata.key] = await (
+        const found = await (
           this.repo.relations(this.container)[this.key] as Repository<valueType>
-        ).find()) as any
+        ).find()
+        return (this.container[this.metadata.key] = Remult.loadedToMany
+          ? Remult.loadedToMany(found as any)
+          : found) as any
       } else {
         let val = await this.repo
           .relations(this.container)
