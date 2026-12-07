@@ -237,10 +237,7 @@ export class DataApi<T = unknown> {
     if (body?.orderBy) {
       for (const element of body?.orderBy) {
         const direction = element.isDescending ? 'desc' : 'asc'
-        if (
-          element.operation !== 'count' &&
-          !this.fieldIsInApi(element.field)
-        )
+        if (element.operation !== 'count' && !this.fieldIsInApi(element.field))
           continue
         switch (element.operation) {
           case undefined:
@@ -319,9 +316,7 @@ export class DataApi<T = unknown> {
       let sort = <string>request.get('_sort')
       if (sort != undefined) {
         let dir = request.get('_order')
-        findOptions.orderBy = this.omitFieldsHiddenFromApi(
-          determineSort(sort, dir),
-        )
+        findOptions.orderBy = this.orderByFromApi(determineSort(sort, dir))
       }
       let limit = +request.get('_limit')
       if (!limit && DataApi.defaultGetLimit) limit = DataApi.defaultGetLimit
@@ -491,6 +486,46 @@ export class DataApi<T = unknown> {
 
   // Drop a field the api hides. Same as a field that is not on the entity:
   // refusing it would confirm the name exists.
+  // A dotted key orders through relations, and `._count` by a to-many's row count. Every hop has to be on the api, readable and free of an apiPrefilter, or the order would reveal rows the caller can't read, so a refused key is dropped like a hidden field.
+  private orderByFromApi(sort: any): any {
+    const result: any = {}
+    for (const [key, order] of Object.entries<any>(sort)) {
+      const keys = key.split('.')
+      const count = keys.at(-1) === '_count' && keys.pop()
+      const leaf = count ? undefined : keys.pop()
+      let repo: Repository<any> | undefined = this.repository
+      keys.forEach((relKey, i) => {
+        const field = repo?.fields.find(relKey)
+        const rel = field && getRelationFieldInfo(field)
+        const next =
+          rel &&
+          (rel.type === 'toMany') === (count && i === keys.length - 1) &&
+          this.remult.repo(rel.toEntity)
+        repo =
+          field?.includedInApi() &&
+          next &&
+          next.metadata.apiReadAllowed &&
+          !next.metadata.options.apiPrefilter
+            ? next
+            : undefined
+      })
+      if (
+        !repo ||
+        (count && !keys.length) ||
+        (leaf !== undefined && !repo.fields.find(leaf)?.includedInApi())
+      )
+        continue
+      let target = result
+      const path = count ? keys.slice(0, -1) : keys
+      path.forEach((relKey) => (target = target[relKey] ??= {}))
+      if (count)
+        target[keys.at(-1)!] = {
+          _count: typeof order === 'object' ? order.sort : order,
+        }
+      else target[leaf!] = order
+    }
+    return result
+  }
   private omitFieldsHiddenFromApi(filterOrSort: any): any {
     const fields = this.repository.metadata.fields
     return walkFilter(filterOrSort, function (key, value) {
@@ -723,11 +758,11 @@ export function determineSort(sortUrlParm: string, dirUrlParam: string) {
   let dirItems: string[] = []
   if (dirUrlParam) dirItems = dirUrlParam.split(',')
   let result: any = {}
-  sortUrlParm.split(',').map((name, i) => {
-    let key = name.trim()
-    if (i < dirItems.length && dirItems[i].toLowerCase().trim().startsWith('d'))
-      return (result[key] = 'desc')
-    else return (result[key] = 'asc')
+  sortUrlParm.split(',').forEach((name, i) => {
+    const dir = (dirItems[i] ?? '').toLowerCase().trim()
+    const sort = dir.startsWith('d') ? 'desc' : 'asc'
+    const nulls = dir.match(/ nulls (first|last)$/)?.[1]
+    result[name.trim()] = nulls ? { sort, nulls } : sort
   })
   return result
 }
