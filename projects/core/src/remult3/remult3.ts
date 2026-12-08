@@ -1500,7 +1500,7 @@ export interface LoadOptions<entityType> {
    * });
    * ```
    */
-  load?: (entity: FieldsMetadata<entityType>) => FieldMetadata[]
+  load?(entity: FieldsMetadata<entityType>): FieldMetadata[]
   /**
    * An option used to specify which related entities should be included when querying the source entity.
    * It allows you to eagerly load related data to avoid N+1 query problems.
@@ -1861,7 +1861,7 @@ export type RepositoryRelations<entityType> = {
   > extends Array<infer R>
     ? Repository<R>
     : entityType[K] extends infer R
-      ? { findOne: (options?: FindOptionsBase<R>) => Promise<R> }
+      ? { findOne(options?: FindOptionsBase<R>): Promise<R> }
       : never
 }
 
@@ -1871,7 +1871,7 @@ export type RepositoryRelationsForEntityBase<entityType> = {
   > extends Array<infer R>
     ? Repository<R>
     : entityType[K] extends infer R
-      ? { findOne: (options?: FindOptionsBase<R>) => Promise<R> }
+      ? { findOne(options?: FindOptionsBase<R>): Promise<R> }
       : never
 }
 
